@@ -2,7 +2,7 @@
 #include <stdlib.h>
 
 #define ZONAS 5
-#define DIAS 30
+#define MAX_DIAS 30
 
 #define LIM_CO2 400
 #define LIM_SO2 20
@@ -17,34 +17,35 @@ typedef struct {
     float temperatura;
     float viento;
     float humedad;
-} Contaminacion;
+} Registro;
 
 typedef struct {
     char nombre[30];
-    Contaminacion historial[DIAS];
+    Registro historial[MAX_DIAS];
+    int diasRegistrados;
 } Zona;
 
-/* Prototipos */
+void cargarDatos(Zona zonas[]);
+void guardarDatos(Zona zonas[]);
 void ingresarDatos(Zona zonas[]);
-void mostrarActual(Zona zonas[]);
+void verEstadoActual(Zona zonas[]);
 void calcularPromedios(Zona zonas[]);
-float promedioPonderado(Zona *z, int tipo);
+float prediccionConClima(Zona *z, int contaminante);
 void generarAlertas(Zona zonas[]);
-void guardarHistorial(Zona zonas[]);
-void cargarHistorial(Zona zonas[]);
 void guardarReporte(Zona zonas[]);
 
-/* ---------------- MAIN ---------------- */
 int main() {
-
     Zona zonas[ZONAS] = {
-        {"Centro"}, {"Norte"}, {"Sur"}, {"Este"}, {"Oeste"}
+        {"Centro", {}, 0},
+        {"Norte", {}, 0},
+        {"Sur", {}, 0},
+        {"Este", {}, 0},
+        {"Oeste", {}, 0}
     };
 
+    cargarDatos(zonas);
+
     int opcion;
-
-    cargarHistorial(zonas);
-
     do {
         printf("\n--- SISTEMA DE GESTION DE CONTAMINACION ---\n");
         printf("1. Ingresar datos\n");
@@ -57,188 +58,212 @@ int main() {
         scanf("%d", &opcion);
 
         switch (opcion) {
-            case 1:
-                ingresarDatos(zonas);
-                guardarHistorial(zonas);
-                break;
-            case 2:
-                mostrarActual(zonas);
-                break;
-            case 3:
-                calcularPromedios(zonas);
-                break;
-            case 4:
-                generarAlertas(zonas);
-                break;
-            case 5:
-                guardarReporte(zonas);
-                break;
-            case 0:
-                printf("Saliendo...\n");
-                break;
-            default:
-                printf("Opcion invalida\n");
+            case 1: ingresarDatos(zonas); break;
+            case 2: verEstadoActual(zonas); break;
+            case 3: calcularPromedios(zonas); break;
+            case 4: generarAlertas(zonas); break;
+            case 5: guardarReporte(zonas); break;
+            case 0: guardarDatos(zonas);
+                    printf("Datos guardados. Saliendo...\n"); break;
+            default: printf("Opcion invalida\n");
         }
     } while (opcion != 0);
 
     return 0;
 }
 
-/* ----------- FUNCIONES ----------- */
-
 void ingresarDatos(Zona zonas[]) {
-    for (int i = 0; i < ZONAS; i++) {
-        printf("\nZona: %s\n", zonas[i].nombre);
-        for (int d = 0; d < DIAS; d++) {
-            printf("Dia %d\n", d + 1);
-            printf("CO2 SO2 NO2 PM2.5: ");
-            scanf("%f %f %f %f",
-                  &zonas[i].historial[d].co2,
-                  &zonas[i].historial[d].so2,
-                  &zonas[i].historial[d].no2,
-                  &zonas[i].historial[d].pm25);
+    int zona;
 
-            printf("Temperatura Viento Humedad: ");
-            scanf("%f %f %f",
-                  &zonas[i].historial[d].temperatura,
-                  &zonas[i].historial[d].viento,
-                  &zonas[i].historial[d].humedad);
-        }
+    printf("\nSeleccione zona (0-Centro, 1-Norte, 2-Sur, 3-Este, 4-Oeste): ");
+    scanf("%d", &zona);
+
+    if (zona < 0 || zona >= ZONAS) {
+        printf("Zona invalida\n");
+        return;
     }
+
+    if (zonas[zona].diasRegistrados >= MAX_DIAS) {
+        printf("Ya se alcanzo el maximo de 30 dias para esta zona.\n");
+        return;
+    }
+
+    int d = zonas[zona].diasRegistrados;
+
+    printf("\nIngresando datos para zona %s, dia %d\n",
+           zonas[zona].nombre, d + 1);
+
+    printf("CO2 SO2 NO2 PM2.5: ");
+    scanf("%f %f %f %f",
+          &zonas[zona].historial[d].co2,
+          &zonas[zona].historial[d].so2,
+          &zonas[zona].historial[d].no2,
+          &zonas[zona].historial[d].pm25);
+
+    printf("Temperatura Viento Humedad: ");
+    scanf("%f %f %f",
+          &zonas[zona].historial[d].temperatura,
+          &zonas[zona].historial[d].viento,
+          &zonas[zona].historial[d].humedad);
+
+    zonas[zona].diasRegistrados++;
+
+    printf("Datos registrados correctamente\n");
 }
 
-void mostrarActual(Zona zonas[]) {
-    printf("\n--- ESTADO ACTUAL (ULTIMO DIA) ---\n");
-
+void verEstadoActual(Zona zonas[]) {
     for (int i = 0; i < ZONAS; i++) {
-        Contaminacion c = zonas[i].historial[DIAS - 1];
+        if (zonas[i].diasRegistrados == 0) {
+            printf("\nZona %s: Sin datos registrados\n", zonas[i].nombre);
+            continue;
+        }
 
-        printf("\nZona: %s\n", zonas[i].nombre);
+        int d = zonas[i].diasRegistrados - 1;
+
+        printf("\nZona %s - Ultimo registro:\n", zonas[i].nombre);
         printf("CO2: %.2f | SO2: %.2f | NO2: %.2f | PM2.5: %.2f\n",
-               c.co2, c.so2, c.no2, c.pm25);
+               zonas[i].historial[d].co2,
+               zonas[i].historial[d].so2,
+               zonas[i].historial[d].no2,
+               zonas[i].historial[d].pm25);
 
-        if (c.co2 > LIM_CO2) printf("CO2 supera limite OMS\n");
-        if (c.so2 > LIM_SO2) printf("SO2 supera limite OMS\n");
-        if (c.no2 > LIM_NO2) printf("NO2 supera limite OMS\n");
-        if (c.pm25 > LIM_PM25) printf("PM2.5 supera limite OMS\n");
+        printf("Temp: %.2f | Viento: %.2f | Humedad: %.2f\n",
+               zonas[i].historial[d].temperatura,
+               zonas[i].historial[d].viento,
+               zonas[i].historial[d].humedad);
     }
 }
 
 void calcularPromedios(Zona zonas[]) {
     for (int i = 0; i < ZONAS; i++) {
+
+        int dias = zonas[i].diasRegistrados;
+
+        if (dias == 0) {
+            printf("\nZona %s: Sin datos\n", zonas[i].nombre);
+            continue;
+        }
+
         float pCO2 = 0, pSO2 = 0, pNO2 = 0, pPM25 = 0;
 
-        for (int d = 0; d < DIAS; d++) {
+        for (int d = 0; d < dias; d++) {
             pCO2 += zonas[i].historial[d].co2;
             pSO2 += zonas[i].historial[d].so2;
             pNO2 += zonas[i].historial[d].no2;
             pPM25 += zonas[i].historial[d].pm25;
         }
 
-        printf("\nZona %s - Promedios 30 dias:\n", zonas[i].nombre);
+        printf("\nZona %s - Promedios (%d dias):\n",
+               zonas[i].nombre, dias);
+
         printf("CO2: %.2f | SO2: %.2f | NO2: %.2f | PM2.5: %.2f\n",
-               pCO2/DIAS, pSO2/DIAS, pNO2/DIAS, pPM25/DIAS);
+               pCO2 / dias, pSO2 / dias, pNO2 / dias, pPM25 / dias);
     }
 }
 
-float promedioPonderado(Zona *z, int tipo) {
+float prediccionConClima(Zona *z, int contaminante) {
+    if (z->diasRegistrados == 0)
+        return 0;
+
     float suma = 0, pesoTotal = 0;
 
-    for (int d = 0; d < DIAS; d++) {
+    for (int d = 0; d < z->diasRegistrados; d++) {
         float peso = d + 1;
         pesoTotal += peso;
 
-        switch(tipo) {
-            case 0: suma += z->historial[d].co2 * peso; break;
-            case 1: suma += z->historial[d].so2 * peso; break;
-            case 2: suma += z->historial[d].no2 * peso; break;
-            case 3: suma += z->historial[d].pm25 * peso; break;
+        float valor = 0;
+
+        switch (contaminante) {
+            case 0: valor = z->historial[d].co2; break;
+            case 1: valor = z->historial[d].so2; break;
+            case 2: valor = z->historial[d].no2; break;
+            case 3: valor = z->historial[d].pm25; break;
         }
+
+        // Ajuste por factores climáticos
+        float ajuste = 1.0;
+
+        if (z->historial[d].viento > 15)
+            ajuste -= 0.10;      // viento alto reduce contaminación
+
+        if (z->historial[d].temperatura > 30)
+            ajuste += 0.05;      // más calor aumenta contaminación
+
+        if (z->historial[d].humedad > 80)
+            ajuste += 0.05;      // humedad alta empeora condiciones
+
+        suma += (valor * ajuste) * peso;
     }
+
     return suma / pesoTotal;
 }
 
 void generarAlertas(Zona zonas[]) {
-    printf("\n--- PREDICCIONES Y ALERTAS ---\n");
-
     for (int i = 0; i < ZONAS; i++) {
-        float co2 = promedioPonderado(&zonas[i], 0);
-        float so2 = promedioPonderado(&zonas[i], 1);
-        float no2 = promedioPonderado(&zonas[i], 2);
-        float pm25 = promedioPonderado(&zonas[i], 3);
 
-        Contaminacion clima = zonas[i].historial[DIAS - 1];
-
-        /* Ajuste simple por clima */
-        if (clima.viento < 10) {
-            pm25 *= 1.1;
-            no2 *= 1.05;
+        if (zonas[i].diasRegistrados == 0) {
+            printf("\nZona %s: Sin datos para predecir\n", zonas[i].nombre);
+            continue;
         }
 
-        if (clima.temperatura > 30) {
-            co2 *= 1.05;
-        }
+        float co2 = prediccionConClima(&zonas[i], 0);
+        float so2 = prediccionConClima(&zonas[i], 1);
+        float no2 = prediccionConClima(&zonas[i], 2);
+        float pm25 = prediccionConClima(&zonas[i], 3);
 
-        printf("\nZona %s\n", zonas[i].nombre);
+        printf("\nZona %s - Prediccion ajustada por clima:\n",
+               zonas[i].nombre);
 
-        if (co2 > LIM_CO2) printf("ALERTA: CO2 alto\n");
-        if (so2 > LIM_SO2) printf("ALERTA: SO2 alto\n");
-        if (no2 > LIM_NO2) printf("ALERTA: NO2 alto\n");
-        if (pm25 > LIM_PM25) printf("ALERTA: PM2.5 alto\n");
+        if (co2 > LIM_CO2) printf("ALERTA CO2 ALTO\n");
+        if (so2 > LIM_SO2) printf("ALERTA SO2 ALTO\n");
+        if (no2 > LIM_NO2) printf("ALERTA NO2 ALTO\n");
+        if (pm25 > LIM_PM25) printf("ALERTA PM2.5 ALTO\n");
 
         if (co2 > LIM_CO2 || so2 > LIM_SO2 ||
             no2 > LIM_NO2 || pm25 > LIM_PM25) {
 
-            printf("Recomendaciones:\n");
-            printf("- Reducir trafico vehicular\n");
-            printf("- Evitar actividades al aire libre\n");
-            printf("- Controlar emisiones industriales\n");
+            printf("Recomendacion: Reducir trafico y actividades al aire libre\n");
         } else {
             printf("Calidad de aire aceptable\n");
         }
     }
 }
 
-void guardarHistorial(Zona zonas[]) {
-    FILE *f = fopen("historial.dat", "wb");
+void guardarDatos(Zona zonas[]) {
+    FILE *f = fopen("datos.bin", "wb");
+    fwrite(zonas, sizeof(Zona), ZONAS, f);
+    fclose(f);
+}
+
+void cargarDatos(Zona zonas[]) {
+    FILE *f = fopen("datos.bin", "rb");
 
     if (f == NULL) {
-        printf("Error guardando datos\n");
+        printf("No hay datos previos. Ingrese informacion nueva.\n");
         return;
     }
 
-    fwrite(zonas, sizeof(Zona), ZONAS, f);
+    fread(zonas, sizeof(Zona), ZONAS, f);
     fclose(f);
 
-    printf("\nDatos guardados correctamente\n");
-}
-
-void cargarHistorial(Zona zonas[]) {
-    FILE *f = fopen("historial.dat", "rb");
-
-    if (f != NULL) {
-        fread(zonas, sizeof(Zona), ZONAS, f);
-        fclose(f);
-        printf("Datos cargados correctamente\n");
-    } else {
-        printf("No hay datos previos. Ingrese informacion nueva.\n");
-    }
+    printf("Datos cargados correctamente.\n");
 }
 
 void guardarReporte(Zona zonas[]) {
     FILE *f = fopen("reporte.txt", "w");
 
-    if (f == NULL) {
-        printf("Error al crear reporte\n");
-        return;
-    }
-
     for (int i = 0; i < ZONAS; i++) {
         fprintf(f, "\nZona: %s\n", zonas[i].nombre);
-        fprintf(f, "Prediccion CO2: %.2f\n", promedioPonderado(&zonas[i], 0));
-        fprintf(f, "Prediccion SO2: %.2f\n", promedioPonderado(&zonas[i], 1));
-        fprintf(f, "Prediccion NO2: %.2f\n", promedioPonderado(&zonas[i], 2));
-        fprintf(f, "Prediccion PM2.5: %.2f\n", promedioPonderado(&zonas[i], 3));
+
+        if (zonas[i].diasRegistrados == 0) {
+            fprintf(f, "Sin datos registrados\n");
+            continue;
+        }
+
+        fprintf(f, "Prediccion CO2: %.2f\n", prediccionConClima(&zonas[i], 0));
+        fprintf(f, "Prediccion SO2: %.2f\n", prediccionConClima(&zonas[i], 1));
+        fprintf(f, "Prediccion NO2: %.2f\n", prediccionConClima(&zonas[i], 2));
+        fprintf(f, "Prediccion PM2.5: %.2f\n", prediccionConClima(&zonas[i], 3));
     }
 
     fclose(f);
